@@ -45,9 +45,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4.4.0
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4.4.1
 
@@ -74,13 +71,26 @@ jobs:
             echo "any_changed=false" >> $GITHUB_OUTPUT
           fi
 
+      - name: Check if image already exists
+        id: image-exists
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:${{ matrix.cdpg }}-${{ matrix.vectorchord }}"
+          # Any inspect failure (missing tag, auth, network) counts as "not there", so we rebuild rather than skip
+          if docker buildx imagetools inspect "$image" > /dev/null 2>&1; then
+            echo "exists=true" >> $GITHUB_OUTPUT
+          else
+            echo "exists=false" >> $GITHUB_OUTPUT
+          fi
+
       - name: Determine image push
         uses: actions/github-script@v9
         id: should-release
         with:
           script: |
             if (context.eventName == "pull_request") return false;
+            // Manual runs force a full rebuild
             if (context.eventName == "workflow_dispatch") return true;
+            if ("${{ steps.image-exists.outputs.exists }}" == "true") return false;
             return "${{ steps.changed-version.outputs.any_changed }}" == "true";
 
       - name: Set major postgres version
@@ -105,7 +115,7 @@ jobs:
         uses: docker/build-push-action@v7.4.0
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/amd64
           push: ${{ !github.event.pull_request.head.repo.fork && steps.metadata.outputs.tags != '' }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
