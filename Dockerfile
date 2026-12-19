@@ -2,6 +2,8 @@ ARG CRUNCHYDATA_VERSION
 ARG VECTORCHORD_VERSION
 ARG PG_MAJOR
 
+FROM registry.developers.crunchydata.com/crunchydata/crunchy-postgres:${CRUNCHYDATA_VERSION:-ubi9-16.8-2516} AS base
+
 FROM ubuntu:latest AS builder
 
 RUN apt-get update && apt-get install -y curl binutils unzip
@@ -22,8 +24,15 @@ RUN curl --fail -o vchord.zip -sSL https://github.com/pgsty/vchord/releases/down
   cp vchord_raw/vchord.control /vchord/ ; \
   fi
 
-ARG CRUNCHYDATA_VERSION
-FROM registry.developers.crunchydata.com/crunchydata/crunchy-postgres:${CRUNCHYDATA_VERSION:-ubi9-16.8-2516}
+# Prebuilt vchord is compiled against the newest PG minor at release time; fail if the base postgres lacks a symbol it needs.
+# Versioned symbols (foo@GLIBC_x) come from system libs, so only unversioned ones are checked against postgres.
+COPY --from=base /usr/pgsql-${PG_MAJOR}/bin/postgres /tmp/postgres
+RUN nm -D --defined-only /tmp/postgres | awk '{print $3}' | sort -u > /tmp/provided \
+  && nm -D --undefined-only /vchord/vchord.so | awk '$1 == "U" && $2 !~ /@/ {print $2}' | sort -u > /tmp/needed \
+  && missing=$(comm -23 /tmp/needed /tmp/provided) \
+  && if [ -n "$missing" ]; then echo "vchord.so needs symbols the base postgres does not export:" $missing; exit 1; fi
+
+FROM base
 
 ARG PG_MAJOR
 
