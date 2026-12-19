@@ -9,7 +9,7 @@ RUN apt-get update && apt-get install -y curl binutils unzip
 ARG VECTORCHORD_VERSION
 ARG PG_MAJOR
 
-RUN curl --fail -o vchord.zip -sSL https://github.com/tensorchord/VectorChord/releases/download/${VECTORCHORD_VERSION}/postgresql-${PG_MAJOR}-vchord_${VECTORCHORD_VERSION}_x86_64-linux-gnu.zip \
+RUN curl --fail -o vchord.zip -sSL https://github.com/pgsty/vchord/releases/download/${VECTORCHORD_VERSION}/postgresql-${PG_MAJOR}-vchord_${VECTORCHORD_VERSION}_x86_64-linux-gnu.zip \
   && unzip -d vchord_raw vchord.zip \
   && mkdir -p /vchord \
   && if [ -d "vchord_raw/pkglibdir" ]; then \
